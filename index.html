@@ -75,18 +75,17 @@ let mode='daily',input='';
 function dailyId(d=day()){
  const n=bank.length, offset=d-20809, cycle=Math.floor(offset/n);
  const ids=Array.from({length:n},(_,i)=>i);
- let seed=(cycle^0x5a17bd21)>>>0;
+ let seed=(cycle^0x5a17bd44)>>>0;
  for(let i=n-1;i>0;i--){
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
   const j=Math.floor((i+1)*seed/4294967296);
   [ids[i],ids[j]]=[ids[j],ids[i]];
  }
- // Conservar a resposta de 22/12/2026 durante a transição.
- if(cycle===0){const j=ids.indexOf(20809%317);[ids[0],ids[j]]=[ids[j],ids[0]]}
  return ids[((offset%n)+n)%n]
 }
 function streak(d=day()){return [d,d-1].includes(db.lastDaily)?db.run||0:0}
 function recordDaily(d,won){
+ if(db.lastDaily===d&&won&&!db.run){db.run=1;db.best=Math.max(db.best||0,1);return}
  if(db.lastDaily>=d)return;
  db.run=won?streak(d)+1:0;
  db.best=Math.max(db.best||0,db.run);
@@ -95,7 +94,7 @@ function recordDaily(d,won){
 if(db.daily&&db.daily.rows.at(-1)===norm(bank[db.daily.id]))recordDaily(db.daily.day,true);
 function start(m,reset=false){
  mode=m;input='';
- if(m==='daily'&&db.daily?.day!==day())db.daily={day:day(),id:dailyId(),rows:[]};
+ if(m==='daily'&&(db.daily?.day!==day()||db.daily.id!==dailyId()))db.daily={day:day(),id:dailyId(),rows:[]};
  if(m==='free'&&(reset||!db.free)){
  const id=db.free?(db.free.id+1+Math.floor(Math.random()*(bank.length-1)))%bank.length:Math.floor(Math.random()*bank.length);
  db.free={id,rows:[]}
