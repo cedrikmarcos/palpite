@@ -31,10 +31,23 @@ p{text-align:left}i{display:inline-block;text-align:center;font:bold 18px/34px s
 #clock,#run{color:#82e3c4}
 #share{border:1px solid #82e3c4;color:#82e3c4;font-weight:700;text-decoration:none;border-radius:9px;padding:11px}
 @media(max-height:750px){main{gap:5px}#board{--s:min(15.5vw,7.4svh)}}
+#chosen{color:#82e3c4;background:transparent;padding:2px;font-size:14px}
+#calendar{font-size:14px;max-height:90svh;overflow:auto;padding:18px}
+.month{display:flex;align-items:center;justify-content:space-between;margin:16px 0 10px}
+.month strong{text-transform:capitalize}
+#calendar button:disabled{opacity:.35;cursor:default}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;color:#c0c4db}
+.week button{padding:0;min-height:36px;color:white}
+.week .played{background:#695597}
+.week .cleared{background:#82e3c4;color:#142637}
+#opening{width:100%;margin-top:14px}
+#calendar p{font-size:13px;color:#d5d5eb;text-align:center}
+@media(max-width:360px){nav button{padding:8px}}
 </style>
 <main>
 <header><h1>Palpite<span>.</span></h1><div><button id="stats" aria-label="Estatísticas">▥</button> <button id="help" aria-label="Como jogar">?</button></div></header>
-<nav><button id="daily">Do dia</button><button id="free">Livre</button></nav>
+<nav><button id="daily">Do dia</button><button id="free">Livre</button><button id="archive">Anteriores</button></nav>
+<button id="chosen" hidden></button>
 <div class="summary"><span id="run"></span><span>Próxima diária em <strong id="clock"></strong></span></div>
 <div id="board" aria-label="Tentativas"></div>
 <div id="msg" role="status"></div>
@@ -42,6 +55,15 @@ p{text-align:left}i{display:inline-block;text-align:center;font:bold 18px/34px s
 <button class="primary" id="again" hidden>Jogar outra</button>
 <a hidden id="share" target="_blank" rel="noopener noreferrer">Compartilhar no WhatsApp</a>
 </main>
+<dialog id="calendar" aria-labelledby="historyTitle">
+<h2 id="historyTitle">Rodadas anteriores</h2>
+<div class="month"><button id="prev" aria-label="Mês anterior">‹</button><strong id="month"></strong><button id="next" aria-label="Próximo mês">›</button></div>
+<div class="week" id="dates"></div>
+<button id="opening">Rodada inaugural · 22/12/2026</button>
+<p id="hint"></p>
+<p>Jogue no seu ritmo. As rodadas anteriores ficam fora das estatísticas e da sequência diária.</p>
+<button class="primary" id="back">Voltar</button>
+</dialog>
 <dialog id="modal"><h2></h2><section></section><button class="primary" id="close">Voltar</button></dialog>
 <script>
 'use strict';
@@ -101,6 +123,49 @@ function recordDaily(d,won){
  db.lastDaily=d
 }
 if(db.daily&&db.daily.rows.at(-1)===norm(bank[db.daily.id]))recordDaily(db.daily.day,true);
+const firstDay=20809, ms=86400000;
+db.historyGames??={};
+let chosenKey,monthStart;
+function current(){return mode==='archive'?db.historyGames[chosenKey]:db[mode]}
+function stamp(d){return new Date(d*ms).toISOString().slice(0,10).split('-').reverse().join('/')}
+function firstMonth(d){const date=new Date(d*ms);return Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1)/ms}
+function shiftMonth(n){const date=new Date(monthStart*ms);return Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+n,1)/ms}
+function playPast(key,replay=false){
+ if(key!=='opening'&&(!Number.isInteger(key)||key<firstDay||key>=day()))return;
+ chosenKey=key;
+ const opening=key==='opening';
+ if(replay||!db.historyGames[key])db.historyGames[key]={day:opening?firstDay:key,id:opening?204:dailyId(key),rows:[]};
+ $('#calendar').close();start('archive')
+}
+function showMonth(){
+ const date=new Date(monthStart*ms),end=shiftMonth(1);
+ $('#month').textContent=date.toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+ $('#prev').disabled=monthStart<=firstDay;
+ $('#next').disabled=end>=day();
+ const grid=$('#dates');
+ grid.innerHTML='DSTQQSS'.split('').map(c=>'<span>'+c+'</span>').join('');
+ for(let d=monthStart;d<end;d++){
+  const btn=document.createElement('button'),past=db.historyGames[d];
+  if(d===monthStart)btn.style.gridColumnStart=date.getUTCDay()+1;
+  btn.textContent=d-monthStart+1;
+  btn.disabled=d<firstDay||d>=day();
+  const win=past&&past.rows.at(-1)===norm(bank[past.id]);
+  btn.className=win?'cleared':past?.rows.length?'played':'';
+  btn.setAttribute('aria-label',stamp(d)+(win?' · vitória':past?.rows.length?' · jogada':''));
+  btn.onclick=()=>playPast(d);
+  grid.append(btn)
+ }
+ $('#hint').textContent=day()<=firstDay?'A primeira diária entra no calendário em 23/12. Por enquanto, jogue a rodada inaugural.':'Verde indica vitória. Roxo indica uma partida iniciada ou perdida.'
+}
+function openHistory(){
+ monthStart=firstMonth(mode==='archive'?current().day:Math.max(firstDay,day()-1));
+ showMonth();$('#calendar').showModal()
+}
+$('#archive').onclick=$('#chosen').onclick=openHistory;
+$('#opening').onclick=()=>playPast('opening');
+$('#back').onclick=()=>$('#calendar').close();
+$('#prev').onclick=()=>{monthStart=shiftMonth(-1);showMonth()};
+$('#next').onclick=()=>{monthStart=shiftMonth(1);showMonth()};
 function start(m,reset=false){
  mode=m;resetDraft();
  if(m==='daily'&&(db.daily?.day!==day()||db.daily.id!==dailyId()))db.daily={day:day(),id:dailyId(),rows:[]};
@@ -111,7 +176,10 @@ function start(m,reset=false){
  save();render()
 }
 function render(flip=false){
- const {rows,id}=db[mode],answer=norm(bank[id]),won=rows.at(-1)===answer,done=won||rows.length===6;
+ const {rows,id}=current(),answer=norm(bank[id]),won=rows.at(-1)===answer,done=won||rows.length===6;
+ $('#archive').setAttribute('aria-pressed',mode==='archive');
+ $('#chosen').hidden=mode!=='archive';
+ if(mode==='archive')$('#chosen').textContent=(chosenKey==='opening'?'Inaugural':'Rodada')+' · '+stamp(current().day)+' ▾';
  $('#daily').setAttribute('aria-pressed',mode==='daily');
  $('#free').setAttribute('aria-pressed',mode==='free');
  $('#board').replaceChildren();
@@ -119,9 +187,9 @@ function render(flip=false){
  const share=$('#share');
  share.hidden=!done;
  if(done){
- const date=new Date((db[mode].day??db[mode].finished??day())*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
+ const date=new Date((current().day??current().finished??day())*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
  const grid=rows.map(g=>score(answer,g).map(n=>['','⬛','🟨','🟩'][n]).join('')).join('\n');
- const msg='Palpite · '+(mode==='daily'?'Diário':'Livre')+' · '+date+' · '+(won?rows.length:'X')+'/6\n'+grid+'\nhttps://cedrikmarcos.github.io/palpite/';
+ const msg='Palpite · '+(mode==='daily'?'Diário':mode==='archive'?(chosenKey==='opening'?'Inaugural':'Arquivo'):'Livre')+' · '+date+' · '+(won?rows.length:'X')+'/6\n'+grid+'\nhttps://cedrikmarcos.github.io/palpite/';
  share.href='https://wa.me/?text='+encodeURIComponent(msg)
  }else share.removeAttribute('href');
  const colors={};
@@ -147,10 +215,10 @@ function render(flip=false){
  for(const key of document.querySelectorAll('#keys button'))if(key.textContent.length===1)key.className='c'+(colors[key.textContent]||0);
  $('#msg').textContent=done?((won?'Acertou em '+rows.length+'/6! ':'A palavra era ')+bank[id].toUpperCase()):'Tentativa '+(rows.length+1)+' de 6 · '+(pos===5?'Pressione Enter':'Escolha uma casa ou digite');
  $('#keys').hidden=done;$('#again').hidden=!done;
- $('#again').textContent=mode==='daily'?'Jogar no modo livre':'Nova palavra'
+ $('#again').textContent=mode==='daily'?'Jogar no modo livre':mode==='archive'?'Jogar esta rodada de novo':'Nova palavra'
 }
 function press(k){
- if($('#modal').open)return;
+ if($('#calendar').open||$('#modal').open)return;
  if(mode==='daily'&&db.daily.day!==day())return start('daily');
  if($('#keys').hidden)return;
  if(k==='ArrowLeft'||k==='ArrowRight'){
@@ -168,13 +236,13 @@ function press(k){
   put(' ');last=-1
  }
  else if(k==='Enter'){
- const {rows,id}=db[mode];
+ const {rows,id}=current();
  if(input.includes(' '))return $('#msg').textContent='Complete as cinco letras.';
  if(rows.includes(input))return $('#msg').textContent='Você já tentou essa palavra.';
  if(!valid.has(input))return $('#msg').textContent='Palavra fora do dicionário. Tente outra.';
  rows.push(input);
  const won=input===norm(bank[id]);
- if(won||rows.length===6){db[mode].finished=day();if(mode==="daily")recordDaily(db.daily.day,won);db.total++;if(won)db.wins++}
+ if(won||rows.length===6){current().finished=day();if(mode==="daily")recordDaily(db.daily.day,won);if(mode!=='archive'){db.total++;if(won)db.wins++}}
  resetDraft();save();return render(true)
  }else if(k.length===1&&/^[A-Z]$/.test(norm(k))&&pos<5){
   put(norm(k));last=pos;
@@ -197,7 +265,7 @@ for(const line of ['QWERTYUIOP','ASDFGHJKL','<ZXCVBNM>']){
  $('#keys').append(row)
 }
 document.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey||$('#modal').open)return;
+ if(e.ctrlKey||e.metaKey||e.altKey||$('#calendar').open||$('#modal').open)return;
  if(e.key==='Enter'&&e.target.matches('button:focus-visible')&&!e.target.closest('#keys')&&(!input.trim()||e.target.closest('#board')))return;
  if($('#keys').hidden)return;
  if(['Enter','Backspace','Delete','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
@@ -205,14 +273,16 @@ document.addEventListener('keydown',e=>{
 });
 $('#daily').onclick=()=>start('daily');
 $('#free').onclick=()=>start('free');
-$('#again').onclick=()=>start('free',mode==='free');
+$('#again').onclick=()=>mode==='archive'?playPast(chosenKey,true):start('free',mode==='free');
 function popup(title,body){$('h2').textContent=title;$('section').innerHTML=body;$('#modal').showModal()}
 $('#close').onclick=()=>$('#modal').close();
-$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O desafio diário muda à meia-noite de Brasília.</p>');
-$('#stats').onclick=()=>popup('Seu desempenho','<p>Partidas concluídas · '+db.total+'<br>Vitórias · '+db.wins+'<br>Aproveitamento · '+(db.total?Math.round(100*db.wins/db.total):0)+'%</p><p>Sequência diária · '+streak()+'<br>Recorde diário · '+(db.best||0)+'</p><p>Somente vitórias em dias consecutivos contam para a sequência. Os dois modos contam. Os dados ficam neste navegador.</p>');
+$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O desafio diário muda à meia-noite de Brasília. Em Anteriores, escolha uma data para jogar ou retomar um desafio passado.</p>');
+$('#stats').onclick=()=>popup('Seu desempenho','<p>Partidas concluídas · '+db.total+'<br>Vitórias · '+db.wins+'<br>Aproveitamento · '+(db.total?Math.round(100*db.wins/db.total):0)+'%</p><p>Sequência diária · '+streak()+'<br>Recorde diário · '+(db.best||0)+'</p><p>Somente vitórias em dias consecutivos contam para a sequência. Os modos Do dia e Livre contam para o total. Os dados ficam neste navegador.</p>');
 start('daily');
+let calendarDay=day();
 function tick(){
  const d=day();
+ if(d!==calendarDay){calendarDay=d;if($('#calendar').open)showMonth()}
  if(mode==='daily'&&db.daily.day!==d)start('daily');
  const s=Math.max(0,Math.ceil(((d+1)*86400000+10800000-Date.now())/1000));
  $('#clock').textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');
