@@ -15,8 +15,8 @@ button:hover{filter:brightness(1.23)}button:active{transform:translateY(2px)}
 nav button{font-size:14px;color:#d5d5eb;background:transparent}
 [aria-pressed=true],.primary{background:#82e3c4;color:#142637}
 #board{--s:min(15.5vw,8.1svh,63px);display:grid;grid-template-columns:repeat(5,var(--s));gap:6px;align-self:center}
-b{display:grid;place-items:center;background:#1b1e36;aspect-ratio:1;border:2px solid #30334e;border-radius:10px;font-size:calc(var(--s)*.53)}
-.active{border-color:#666988}.cursor{border-color:#bcacff;box-shadow:inset 0 -4px #bcacff}
+b,#board button{padding:0;width:var(--s);display:grid;place-items:center;background:#1b1e36;aspect-ratio:1;border:2px solid #30334e;border-radius:10px;font-size:calc(var(--s)*.53)}
+#board .active{border-color:#666988}#board .cursor{border-color:#bcacff;box-shadow:inset 0 -4px #bcacff}
 .c1,.c2,.c3{border-color:transparent;background:#41445b;color:white}
 .c2{background:#ffc66e;color:#362602}.c3{background:#75dfbb;color:#102f29}
 #keys{display:grid;gap:6px}#keys button{flex:1;max-width:48px;padding:0;height:clamp(41px,7svh,56px)}
@@ -71,7 +71,16 @@ const day=()=>Math.floor((Date.now()-10800000)/86400000);
 let db={wins:0,total:0};
 try{db=JSON.parse(localStorage.getItem('palpite-v1'))||db}catch{}
 function save(){try{localStorage.setItem('palpite-v1',JSON.stringify(db))}catch{}}
-let mode='daily',input='';
+let mode='daily',input='     ',pos=0,last=-1;
+function resetDraft(){input='     ';pos=0;last=-1}
+function selectCell(i){
+ pos=i;last=-1;
+ document.querySelectorAll('#board button').forEach((cell,j)=>{
+  cell.className=i===j?'cursor':'active';
+  cell.setAttribute('aria-pressed',String(i===j))
+ })
+}
+function put(value){input=input.slice(0,pos)+value+input.slice(pos+1)}
 function dailyId(d=day()){
  const n=bank.length, offset=d-20809, cycle=Math.floor(offset/n);
  const ids=Array.from({length:n},(_,i)=>i);
@@ -93,7 +102,7 @@ function recordDaily(d,won){
 }
 if(db.daily&&db.daily.rows.at(-1)===norm(bank[db.daily.id]))recordDaily(db.daily.day,true);
 function start(m,reset=false){
- mode=m;input='';
+ mode=m;resetDraft();
  if(m==='daily'&&(db.daily?.day!==day()||db.daily.id!==dailyId()))db.daily={day:day(),id:dailyId(),rows:[]};
  if(m==='free'&&(reset||!db.free)){
  const id=db.free?(db.free.id+1+Math.floor(Math.random()*(bank.length-1)))%bank.length:Math.floor(Math.random()*bank.length);
@@ -119,18 +128,24 @@ function render(flip=false){
  for(let r=0;r<6;r++){
  const line=rows[r]??(r===rows.length?input:''),marks=rows[r]?score(answer,line):null;
  for(let i=0;i<5;i++){
- const tile=document.createElement('b'),c=line[i]||'';
+ const editable=!done&&r===rows.length;
+ const tile=document.createElement(editable?'button':'b'),c=(line[i]||'').trim();
  tile.textContent=c;
  if(marks){
  colors[c]=Math.max(colors[c]||0,marks[i]);
  tile.className='c'+marks[i];
  tile.setAttribute('aria-label',c+' '+['','ausente ou excedente','fora de posição','correta'][marks[i]]);
  if(flip&&r===rows.length-1){tile.classList.add('flip');tile.style.animationDelay=i*65+'ms'}
- }else if(!done&&r===rows.length)tile.className=i===input.length?'cursor':'active';
+ }else if(editable){
+ tile.className=i===pos?'cursor':'active';
+ tile.setAttribute('aria-label','Casa '+(i+1)+' de 5, '+(c||'vazia'));
+ tile.setAttribute('aria-pressed',String(i===pos));
+ tile.onclick=()=>selectCell(i)
+ }
  $('#board').append(tile)
  }}
  for(const key of document.querySelectorAll('#keys button'))if(key.textContent.length===1)key.className='c'+(colors[key.textContent]||0);
- $('#msg').textContent=done?((won?'Acertou em '+rows.length+'/6! ':'A palavra era ')+bank[id].toUpperCase()):'Tentativa '+(rows.length+1)+' de 6 · Digite uma palavra';
+ $('#msg').textContent=done?((won?'Acertou em '+rows.length+'/6! ':'A palavra era ')+bank[id].toUpperCase()):'Tentativa '+(rows.length+1)+' de 6 · '+(pos===5?'Pressione Enter':'Escolha uma casa ou digite');
  $('#keys').hidden=done;$('#again').hidden=!done;
  $('#again').textContent=mode==='daily'?'Jogar no modo livre':'Nova palavra'
 }
@@ -138,17 +153,35 @@ function press(k){
  if($('#modal').open)return;
  if(mode==='daily'&&db.daily.day!==day())return start('daily');
  if($('#keys').hidden)return;
- if(k==='Backspace')input=input.slice(0,-1);
+ if(k==='ArrowLeft'||k==='ArrowRight'){
+  if(document.activeElement?.closest('#board'))document.activeElement.blur();
+  selectCell(pos===5?(k==='ArrowLeft'?4:0):(pos+(k==='ArrowLeft'?4:1))%5);return
+ }
+ if(k==='Backspace'||k==='Delete'){
+  if(k==='Backspace'&&last>=0)pos=last;
+  else if(pos===5)pos=4;
+  else if(k==='Backspace'&&input[pos]===' '){
+   const prev=input.slice(0,pos).trimEnd().length-1;
+   if(prev<0)return;
+   pos=prev
+  }
+  put(' ');last=-1
+ }
  else if(k==='Enter'){
  const {rows,id}=db[mode];
- if(input.length!==5)return $('#msg').textContent='Complete as cinco letras.';
+ if(input.includes(' '))return $('#msg').textContent='Complete as cinco letras.';
  if(rows.includes(input))return $('#msg').textContent='Você já tentou essa palavra.';
  if(!valid.has(input))return $('#msg').textContent='Palavra fora do dicionário. Tente outra.';
  rows.push(input);
  const won=input===norm(bank[id]);
  if(won||rows.length===6){db[mode].finished=day();if(mode==="daily")recordDaily(db.daily.day,won);db.total++;if(won)db.wins++}
- input='';save();return render(true)
- }else if(k.length===1&&/^[A-Z]$/.test(norm(k))&&input.length<5)input+=norm(k);
+ resetDraft();save();return render(true)
+ }else if(k.length===1&&/^[A-Z]$/.test(norm(k))&&pos<5){
+  put(norm(k));last=pos;
+  pos=input.indexOf(' ',last+1);
+  if(pos<0)pos=input.indexOf(' ');
+  if(pos<0)pos=5
+ }
  else return;
  render()
 }
@@ -165,9 +198,9 @@ for(const line of ['QWERTYUIOP','ASDFGHJKL','<ZXCVBNM>']){
 }
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||$('#modal').open)return;
- if(e.key==='Enter'&&e.target.matches('button:focus-visible')&&!e.target.closest('#keys')&&!input)return;
+ if(e.key==='Enter'&&e.target.matches('button:focus-visible')&&!e.target.closest('#keys')&&(!input.trim()||e.target.closest('#board')))return;
  if($('#keys').hidden)return;
- if(e.key==='Enter'||e.key==='Backspace')e.preventDefault();
+ if(['Enter','Backspace','Delete','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
  press(e.key)
 });
 $('#daily').onclick=()=>start('daily');
@@ -175,7 +208,7 @@ $('#free').onclick=()=>start('free');
 $('#again').onclick=()=>start('free',mode==='free');
 function popup(title,body){$('h2').textContent=title;$('section').innerHTML=body;$('#modal').showModal()}
 $('#close').onclick=()=>$('#modal').close();
-$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Digite cinco letras e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O desafio diário muda à meia-noite de Brasília.</p>');
+$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O desafio diário muda à meia-noite de Brasília.</p>');
 $('#stats').onclick=()=>popup('Seu desempenho','<p>Partidas concluídas · '+db.total+'<br>Vitórias · '+db.wins+'<br>Aproveitamento · '+(db.total?Math.round(100*db.wins/db.total):0)+'%</p><p>Sequência diária · '+streak()+'<br>Recorde diário · '+(db.best||0)+'</p><p>Somente vitórias em dias consecutivos contam para a sequência. Os dois modos contam. Os dados ficam neste navegador.</p>');
 start('daily');
 function tick(){
