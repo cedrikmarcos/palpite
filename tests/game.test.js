@@ -80,3 +80,22 @@ test('contrast and light/dark preferences remain independent across reload',()=>
 test('copying stays hidden until completion; no glossary or spoiler',async()=>{const g=boot();const panel=g.nodes.get('postgame');assert.ok(panel,'post-game panel exists');assert.equal(panel.hidden,true);assert.equal(panel.children.length,0);const solution=actual(g);g.type(solution);assert.equal(panel.hidden,false);assert.equal(panel.children.some(c=>c.tagName==='A'||c.tagName==='STRONG'),false);const copy=panel.children.find(c=>c.className==='postgame-copy');assert.ok(copy);copy.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(g.clipboard.length,1);assert.match(g.clipboard[0],/Palpite · Diário · 25\/12\/2026 · 1\/6/);assert.match(g.clipboard[0],/🟩🟩🟩🟩🟩/u);assert.equal(g.clipboard[0].toUpperCase().includes(solution),false);g.click('free');assert.equal(panel.hidden,true);assert.equal(panel.children.length,0);});
 
 test('loss is counted exactly once, and a subsequent free round does not erase results',()=>{const g=boot();g.click('free');g.evaluate('db.free.id=bank.findIndex(w=>norm(w)==="ARARA");save()');for(const word of ['ABALO','ABETO','ABRIL','ACASO','ACENO','ACHAR'])g.type(word);assert.equal(g.db().free.rows.length,6);assert.equal(g.db().results.filter(r=>r.mode==='free'&&!r.won).length,1);g.click('again');assert.equal(g.db().free.rows.length,0);assert.equal(g.db().results.filter(r=>r.mode==='free'&&!r.won).length,1);});
+
+test('progress dialog transfers saved daily, free draft, statistics and preferences without modifying source',async()=>{
+ const source=boot({date:20813});source.type(actual(source));source.click('free');source.press('A');source.click('contrast');source.click('theme');
+ const old=source.storage.get(key);assert.equal(source.db().run,1);
+ source.click('progress');assert.equal(source.nodes.get('progressDialog').open,true);source.press('B');
+ assert.equal(source.storage.get(key),old,'game keyboard blocked while backup dialog open');
+ source.click('progressExport');await new Promise(r=>setImmediate(r));
+ const backup=source.nodes.get('progressCode').value;assert.equal(JSON.parse(backup).game,old);
+ assert.equal(source.clipboard.at(-1),backup);
+ const dst=boot({date:20813});dst.click('progress');dst.nodes.get('progressCode').value=backup;dst.click('progressImport');
+ assert.equal(dst.storage.get(key),old);
+ const restored=boot({date:20813,stored:dst.db(),other:Object.fromEntries(dst.storage)});
+ assert.equal(restored.db().run,1);assert.equal(restored.storage.get('palpite-theme'),'light');assert.equal(restored.storage.get('palpite-contrast'),'1');
+ restored.click('free');assert.equal(restored.evaluate('input'),'A    ');
+ const changed=JSON.parse(backup),other=JSON.parse(changed.game);other.total+=1;changed.game=JSON.stringify(other);
+ const saved=restored.storage.get(key);restored.click('progress');restored.nodes.get('progressCode').value=JSON.stringify(changed);restored.click('progressImport');
+ assert.match(restored.nodes.get('progressStatus').textContent,/Já existem partidas/);assert.equal(restored.storage.get(key),saved);
+ assert.equal(source.storage.get(key),old);
+});

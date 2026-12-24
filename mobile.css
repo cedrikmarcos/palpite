@@ -1,0 +1,56 @@
+/* Native-only refinements: retain the same visual identity and leave web unchanged. */
+:root.app-native {
+  --palpite-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --palpite-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --palpite-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --palpite-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  -webkit-tap-highlight-color: transparent;
+  background: var(--page);
+  overscroll-behavior: none;
+}
+.app-native body {
+  -webkit-text-size-adjust: 100%;
+  background: var(--page);
+}
+.app-native main {
+  min-height: 100svh;
+  min-height: 100dvh;
+  padding: calc(10px + var(--palpite-safe-top))
+           calc(10px + var(--palpite-safe-right))
+           calc(12px + var(--palpite-safe-bottom))
+           calc(10px + var(--palpite-safe-left));
+  gap: 6px;
+}
+.app-native header { padding-bottom: 8px; }
+.app-native header button { width: 44px; height: 44px; }
+.app-native nav button { min-height: 44px; }
+.app-native #roundOptions button { min-height: 40px; }
+.app-native #keys { user-select: none; -webkit-user-select: none; }
+.app-native #keys button { min-width: 0; min-height: 44px; height: clamp(44px, 6dvh, 52px); }
+.app-native #board {
+  --s: min(15.5vw, 6.5dvh, 63px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-native #board button:active { transform: none; }
+.app-native #share { min-height: 44px; display: grid; place-items: center; }
+.app-native dialog {
+  max-width: calc(100vw - 32px - var(--palpite-safe-left) - var(--palpite-safe-right));
+  max-height: calc(100dvh - 32px - var(--palpite-safe-top) - var(--palpite-safe-bottom));
+  overflow: auto;
+}
+@media (max-height: 710px) {
+  .app-native main { gap: 5px; }
+  .app-native #board { --s: min(15.5vw, 6.5dvh, 60px); }
+}
+@media (max-height: 480px) {
+  /* Permit scrolling rather than reducing touch targets in landscape. */
+  .app-native #board { --s: min(13vw, 42px); }
+  .app-native main { justify-content: flex-start; }
+}
+@media (max-width: 360px) {
+  .app-native header { padding-inline: 0; }
+  .app-native header div { gap: 3px; }
+  .app-native h1 { font-size: 31px; }
+  .app-native #keys div { gap: 3px; }
+}

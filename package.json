@@ -1,0 +1,27 @@
+{
+  "name": "palpite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Palpite, jogo de palavras em português",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:web": "node scripts/build-mobile.mjs",
+    "android:sync": "npm run build:web && cap sync android",
+    "android:debug": "npm run android:sync && node scripts/build-android.mjs assembleDebug",
+    "android:bundle": "npm run android:sync && node scripts/build-android.mjs bundleRelease"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.0.0",
+    "@capacitor/clipboard": "8.0.2",
+    "@capacitor/core": "8.0.0",
+    "@capacitor/haptics": "8.0.3",
+    "@capacitor/share": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.0.0",
+    "playwright": "1.56.1"
+  }
+}

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Palpite · Jogo de palavras</title>
 <style>
 :root{--page:#13152a;--ink:#faf6ee;--rule:#34374e;--key:#32354e;--muted:#d5d5eb;--tile:#1b1e36;--edge:#30334e;--active:#666988;--focus:#bcacff;--absent:#41445b;--hint:#d0c8f7;--panel:#22253f;--border:#464962;--secondary:#ccc9e5;--weekday:#c0c4db;--accent:#82e3c4;color-scheme:dark}
@@ -57,6 +57,8 @@ header button{width:40px;height:40px;padding:0;display:grid;place-items:center}
 </style>
 <link rel="stylesheet" href="accessibility.css">
 <link rel="stylesheet" href="postgame.css">
+<link rel="stylesheet" href="progress.css">
+<link rel="stylesheet" href="mobile.css">
 <script>
 try{document.documentElement.classList.toggle('light',localStorage.getItem('palpite-theme')==='light')}catch{}
 </script>
@@ -65,7 +67,7 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></svg>
 </button><button id="stats" aria-label="Estatísticas">▥</button> <button id="help" aria-label="Como jogar">?</button></div></header>
 <nav><button id="daily">Do dia</button><button id="free">Livre</button><button id="archive">Anteriores</button></nav>
-<div id="roundOptions"><button type="button" id="contrast" aria-pressed="false">Alto contraste</button></div>
+<div id="roundOptions"><button type="button" id="contrast" aria-pressed="false">Alto contraste</button> <button type="button" id="progress">Progresso</button></div>
 <button id="chosen" hidden></button>
 <div id="archiveOptions" hidden><label for="archiveGame">Registro</label> <select id="archiveGame"></select></div>
 <div class="summary"><span id="run"></span><span>Próxima diária em <strong id="clock"></strong></span></div>
@@ -88,6 +90,20 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <button class="primary" id="back">Voltar</button>
 </dialog>
 <dialog id="modal" aria-labelledby="modalTitle"><h2 id="modalTitle"></h2><section></section><button class="primary" id="close">Voltar</button></dialog>
+<dialog id="progressDialog" aria-labelledby="progressTitle">
+<h2 id="progressTitle">Transferir progresso</h2>
+<p>Leve seu histórico, sequência diária e preferências para outro aparelho. Não há sincronização automática.</p>
+<p>Importe em uma instalação sem partidas salvas. Não é possível mesclar históricos diferentes.</p>
+<div class="progress-actions"><button id="progressExport" type="button">Copiar backup</button><button id="progressDownload" type="button">Baixar JSON</button></div>
+<label for="progressCode">Código de backup</label>
+<textarea id="progressCode" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<label for="progressFile">Ou carregar arquivo JSON</label>
+<input id="progressFile" type="file" accept=".json,application/json">
+<p>O backup contém o estado das partidas, inclusive respostas em andamento. Guarde-o em local seguro.</p>
+<p id="progressStatus" role="status" aria-live="polite"></p>
+<div class="progress-actions"><button id="progressImport" type="button" class="primary">Importar</button><button id="progressClose" type="button">Voltar</button></div>
+</dialog>
+<script src="progress.js"></script>
 <script src="statistics.js"></script>
 <script src="vocabulary.js"></script>
 <script src="accessibility.js"></script>
@@ -416,7 +432,7 @@ function render(flip=false){
 }
 function press(k){
  if(!checkStorage())return;
- if($('#calendar').open||$('#modal').open)return;
+ if($('#calendar').open||$('#modal').open||$('#progressDialog').open)return;
  if(mode==='daily'&&db.daily.day!==day())return start('daily');
  if($('#keys').hidden)return;
  if(k==='ArrowLeft'||k==='ArrowRight'){
@@ -464,7 +480,7 @@ for(const line of ['QWERTYUIOP','ASDFGHJKL','<ZXCVBNM>']){
  $('#keys').append(row)
 }
 document.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey||$('#calendar').open||$('#modal').open||e.target.matches('select,input,textarea'))return;
+ if(e.ctrlKey||e.metaKey||e.altKey||$('#calendar').open||$('#modal').open||$('#progressDialog').open||e.target.matches('select,input,textarea'))return;
  if(e.key==='Enter'&&e.target.matches('button:focus-visible')&&!(e.target.closest('#board')&&!input.includes(' ')))return;
  if($('#keys').hidden)return;
  if(['Enter','Backspace','Delete','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
@@ -479,6 +495,10 @@ $('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis te
 $('#stats').onclick=()=>popup('Seu desempenho',PalpiteStats.render(db,day(),streak()));
 PalpiteAccessibility.init();
 start('daily');
+PalpiteProgress.init({
+ options:()=>({bankSize:bank.length,today:day(),expectedDailyId:dailyId,expectedRules:rulesForDay}),
+ canTransfer:()=>storageWritable&&checkStorage()&&lastSavedRaw!==null&&lastSavedRaw===JSON.stringify(db)
+});
 let calendarDay=day();
 function tick(){
  if(!checkStorage())return;
@@ -494,5 +514,6 @@ setInterval(tick,1000);
 document.addEventListener('visibilitychange',tick);
 window.addEventListener('pageshow',tick);
 </script>
+<script src="mobile.js"></script>
 </html>
 

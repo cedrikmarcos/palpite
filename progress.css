@@ -1,0 +1,9 @@
+#progressDialog{max-height:90svh;overflow:auto;text-align:left;padding:18px}
+#progressDialog .progress-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#progressDialog p{font-size:14px;margin:8px 0}
+#progressDialog textarea{width:100%;background:var(--tile);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:8px;font:12px monospace;resize:vertical;min-height:75px}
+#progressDialog label{display:block;font-size:14px;margin:8px 0 3px}
+#progressDialog input{width:100%;font:inherit;font-size:13px}
+#progressStatus{min-height:1.5em;color:var(--hint)}
+#progressDialog button{min-height:40px}
+#progress{font-size:12px}

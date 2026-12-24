@@ -1,0 +1,21 @@
+{
+  "appId": "br.com.cedrikmarcos.palpite",
+  "appName": "Palpite",
+  "webDir": "www",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "hidden": false,
+      "insetsHandling": "css"
+    }
+  }
+}
