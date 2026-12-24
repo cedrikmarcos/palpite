@@ -8,8 +8,8 @@
 - A chave existente `palpite-v1` é preservada; o esquema 2 acrescenta `dailyArchive`, `replays`, `results`, `legacyTotals` e proveniência de registros verificáveis. O banco armazenado anteriormente não é apagado.
 - `historyGames` mantém registros anteriores; colisões de virada são conservadas em `dailyArchive`. Replicações ficam em `replays[chave]` e não afetam estatísticas da diária ou do primeiro jogo. Cada registro pode ser escolhido no seletor.
 - O agregado histórico anterior permanece separado, pois sua distribuição por modalidade e tentativa não era integralmente registrada. Resultados comprováveis do diário e livre atuais são recuperados uma única vez.
-- O modo difícil é por partida e se torna fixo após o primeiro palpite aceito. Preferências visuais são independentes da dificuldade e dos dados legados.
-- O glossário tem redações originais, com consulta voluntária ao Caldas Aulete e fallback quando não há verbete local; ver [POSTGAME.md](POSTGAME.md).
+- A pedido do usuário, o modo difícil foi retirado. Marcações antigas de dificuldade são ignoradas, sem excluir ou alterar as partidas já gravadas. As preferências de contraste e tema permanecem independentes.
+- O glossário foi retirado; o compartilhamento e a cópia do placar sem spoilers foram mantidos.
 
 ## Testes
 
@@ -25,4 +25,3 @@ Os testes unitários e de regressão executam o código JavaScript do aplicativo
 
 - Perdas anteriores provocadas por sobrescritas do software antigo não podem ser recuperadas sem backups.
 - O armazenamento permanece local ao navegador, sem sincronização entre dispositivos. Abas novas detectam mudanças concorrentes e bloqueiam gravações obsoletas; abas mantidas abertas desde antes da atualização ainda executam o código antigo e devem ser recarregadas.
-- O glossário local não cobre todas as respostas; a consulta externa é opcional e aparece apenas após a rodada.

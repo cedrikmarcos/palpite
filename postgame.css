@@ -1,9 +1,5 @@
 #postgame[hidden]{display:none!important}
-#postgame{text-align:left;border:1px solid var(--border);background:var(--panel);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45}
-#postgame .postgame-heading{display:block;font-size:15px;color:var(--accent)}
 #postgame p{margin:5px 0}
-#postgame .postgame-category,#postgame .postgame-example{color:var(--muted)}
-#postgame .postgame-link{display:inline-block;margin:3px 0 8px;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 #postgame .postgame-copy{width:100%;font-size:14px;min-height:44px;color:var(--ink);border:1px solid var(--border)}
 #postgame .postgame-status:empty{display:none}
 #postgame .postgame-fallback{width:100%;padding:7px;color:var(--ink);background:var(--tile);border:1px solid var(--border);border-radius:6px;resize:vertical}

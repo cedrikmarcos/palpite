@@ -65,7 +65,7 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></svg>
 </button><button id="stats" aria-label="Estatísticas">▥</button> <button id="help" aria-label="Como jogar">?</button></div></header>
 <nav><button id="daily">Do dia</button><button id="free">Livre</button><button id="archive">Anteriores</button></nav>
-<div id="roundOptions"><button type="button" id="hard" aria-pressed="false">Modo difícil</button><button type="button" id="contrast" aria-pressed="false">Alto contraste</button></div>
+<div id="roundOptions"><button type="button" id="contrast" aria-pressed="false">Alto contraste</button></div>
 <button id="chosen" hidden></button>
 <div id="archiveOptions" hidden><label for="archiveGame">Registro</label> <select id="archiveGame"></select></div>
 <div class="summary"><span id="run"></span><span>Próxima diária em <strong id="clock"></strong></span></div>
@@ -74,7 +74,7 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <div id="msg" role="status"></div>
 <div id="storageWarning" role="alert" hidden><span>Os dados mudaram em outra aba. Recarregue para continuar sem substituir o histórico.</span> <button id="reloadStorage">Recarregar</button></div>
 <div id="keys"></div>
-<section id="postgame" hidden aria-label="Informações sobre a palavra"></section>
+<section id="postgame" hidden aria-label="Copiar placar"></section>
 <button class="primary" id="again" hidden>Jogar outra</button>
 <a hidden id="share" target="_blank" rel="noopener noreferrer">Compartilhar no WhatsApp</a>
 </main>
@@ -90,7 +90,6 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <dialog id="modal" aria-labelledby="modalTitle"><h2 id="modalTitle"></h2><section></section><button class="primary" id="close">Voltar</button></dialog>
 <script src="statistics.js"></script>
 <script src="vocabulary.js"></script>
-<script src="hardmode.js"></script>
 <script src="accessibility.js"></script>
 <script src="postgame.js"></script>
 <script>
@@ -378,7 +377,6 @@ function render(flip=false){
  $('#free').setAttribute('aria-pressed',mode==='free');
  const boardFocused=!!document.activeElement?.closest('#board button');
  $('#board').replaceChildren();
- PalpiteAccessibility.sync(current(),done,()=>save());
  $('#run').textContent='Sequência diária · '+streak();
  const share=$('#share');let shareText='';
  share.hidden=!done;
@@ -388,7 +386,7 @@ function render(flip=false){
  shareText='Palpite · '+(mode==='daily'?'Diário':mode==='archive'?(archiveSlot>=0?'Repetição':chosenKey==='opening'?'Inaugural':'Arquivo'):'Livre')+' · '+date+' · '+(won?rows.length:'X')+'/6\n'+grid+'\nhttps://cedrikmarcos.github.io/palpite/';
  share.href='https://wa.me/?text='+encodeURIComponent(shareText)
  }else share.removeAttribute('href');
- PalpitePostgame.render({done,word:done?displayWord(id,current().rules):'',shareText});
+ PalpitePostgame.render({done,shareText});
  const colors={};
  for(let r=0;r<6;r++){
  const line=rows[r]??(r===rows.length?input:''),marks=rows[r]?score(answer,line):null;
@@ -441,7 +439,6 @@ function press(k){
  // Saved games without the rules marker predate this update. They retain their original dictionary.
  const dictionary=current().rules===curatedRules?v3.guesses:current().rules===newRules?filteredValid:valid;
  if(!dictionary.has(input))return $('#msg').textContent='Palavra fora do dicionário. Tente outra.';
- if(current().hard){const error=PalpiteHard.validate(norm(bank[id]),rows,input,score);if(error)return $('#msg').textContent=error}
  rows.push(input);
  const won=input===norm(bank[id]);
  if(won||rows.length===6)recordResult(current(),mode==='archive'?(archiveSlot>=0?'replay':'archive'):mode,won,mode==='archive'?chosenKey:undefined);
@@ -478,7 +475,7 @@ $('#free').onclick=()=>start('free');
 $('#again').onclick=()=>mode==='archive'?playPast(chosenKey,true):start('free',mode==='free');
 function popup(title,body){$('#modalTitle').textContent=title;$('#modal > section').innerHTML=body;$('#modal').showModal()}
 $('#close').onclick=()=>$('#modal').close();
-$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O modo difícil, opcional e fixo após o primeiro palpite, exige respeitar as pistas positivas de todas as tentativas. O desafio diário muda à meia-noite de Brasília. Em Anteriores, escolha uma data para jogar ou retomar um desafio passado.</p>');
+$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O desafio diário muda à meia-noite de Brasília. Em Anteriores, escolha uma data para jogar ou retomar um desafio passado.</p>');
 $('#stats').onclick=()=>popup('Seu desempenho',PalpiteStats.render(db,day(),streak()));
 PalpiteAccessibility.init();
 start('daily');
