@@ -114,6 +114,9 @@ const filteredValid=new Set([...valid].filter(w=>!blockedWords.has(w)));
 const eligibleIds=bank.map((w,i)=>i).filter(i=>!blockedWords.has(norm(bank[i])));
 const rulesCutoff=20812; // 25/12/2026, midnight in Brasília.
 const legacyRules=1,newRules=2;
+// Display nominal homographs with their nominal spelling in new games only.
+const nominalSpelling={FARAO:'faraó',SABIA:'sábia',ROLES:'rolês',POLIS:'pólis'};
+function displayWord(id,rules){const word=bank[id];return rules===newRules?(nominalSpelling[norm(word)]||word):word}
 function score(answer,guess){
  const left=answer.split(''),out=Array(5).fill(1);
  for(let i=0;i<5;i++)if(guess[i]===left[i]){out[i]=3;left[i]=null}
@@ -277,7 +280,7 @@ function render(flip=false){
  $('#board').append(tile)
  }}
  for(const key of document.querySelectorAll('#keys button'))if(key.textContent.length===1)key.className='c'+(colors[key.textContent]||0);
- $('#msg').textContent=done?((won?'Acertou em '+rows.length+'/6! ':'A palavra era ')+bank[id].toUpperCase()):'Tentativa '+(rows.length+1)+' de 6 · '+(pos===5?'Pressione Enter':'Escolha uma casa ou digite');
+ $('#msg').textContent=done?((won?'Acertou em '+rows.length+'/6! ':'A palavra era ')+displayWord(id,current().rules).toUpperCase()):'Tentativa '+(rows.length+1)+' de 6 · '+(pos===5?'Pressione Enter':'Escolha uma casa ou digite');
  $('#keys').hidden=done;$('#again').hidden=!done;
  $('#again').textContent=mode==='daily'?'Jogar no modo livre':mode==='archive'?'Jogar esta rodada de novo':'Nova palavra'
 }
