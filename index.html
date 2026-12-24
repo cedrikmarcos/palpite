@@ -26,6 +26,7 @@ b,#board button{padding:0;width:var(--s);display:grid;place-items:center;backgro
 #keys .wide{flex:1.95;max-width:90px;font-size:13px}
 #msg{font-size:14px;color:var(--hint);min-height:21px}
 dialog{width:min(92vw,390px);background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:20px;padding:24px;line-height:1.55}
+#modal{max-height:90svh;overflow:auto}
 dialog::backdrop{background:#090a1acc}h2{margin:0}
 p{text-align:left}i{display:inline-block;text-align:center;font:bold 18px/34px system-ui;width:34px;border-radius:7px;margin-right:7px}
 [hidden]{display:none!important}
@@ -35,6 +36,7 @@ p{text-align:left}i{display:inline-block;text-align:center;font:bold 18px/34px s
 #share{border:1px solid var(--accent);color:var(--accent);font-weight:700;text-decoration:none;border-radius:9px;padding:11px}
 @media(max-height:750px){main{gap:5px}#board{--s:min(15.5vw,7.4svh)}}
 #chosen{color:var(--accent);background:transparent;padding:2px;font-size:14px}
+#archiveOptions select{font:inherit;background:var(--key);border:1px solid var(--border);color:var(--ink);padding:5px;border-radius:7px;max-width:80%}#archiveOptions{font-size:14px}
 #calendar{font-size:14px;max-height:90svh;overflow:auto;padding:18px}
 .month{display:flex;align-items:center;justify-content:space-between;margin:16px 0 10px}
 .month strong{text-transform:capitalize}
@@ -53,6 +55,8 @@ header button{width:40px;height:40px;padding:0;display:grid;place-items:center}
 #theme svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .light .sun,:root:not(.light) .moon{display:none}
 </style>
+<link rel="stylesheet" href="accessibility.css">
+<link rel="stylesheet" href="postgame.css">
 <script>
 try{document.documentElement.classList.toggle('light',localStorage.getItem('palpite-theme')==='light')}catch{}
 </script>
@@ -61,11 +65,16 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></svg>
 </button><button id="stats" aria-label="Estatísticas">▥</button> <button id="help" aria-label="Como jogar">?</button></div></header>
 <nav><button id="daily">Do dia</button><button id="free">Livre</button><button id="archive">Anteriores</button></nav>
+<div id="roundOptions"><button type="button" id="hard" aria-pressed="false">Modo difícil</button><button type="button" id="contrast" aria-pressed="false">Alto contraste</button></div>
 <button id="chosen" hidden></button>
+<div id="archiveOptions" hidden><label for="archiveGame">Registro</label> <select id="archiveGame"></select></div>
 <div class="summary"><span id="run"></span><span>Próxima diária em <strong id="clock"></strong></span></div>
-<div id="board" aria-label="Tentativas"></div>
+<div id="board" role="group" aria-label="Tentativas"></div>
+<p id="marksLegend">✓ posição certa · ↔ outra posição · × ausente</p>
 <div id="msg" role="status"></div>
+<div id="storageWarning" role="alert" hidden><span>Os dados mudaram em outra aba. Recarregue para continuar sem substituir o histórico.</span> <button id="reloadStorage">Recarregar</button></div>
 <div id="keys"></div>
+<section id="postgame" hidden aria-label="Informações sobre a palavra"></section>
 <button class="primary" id="again" hidden>Jogar outra</button>
 <a hidden id="share" target="_blank" rel="noopener noreferrer">Compartilhar no WhatsApp</a>
 </main>
@@ -75,10 +84,15 @@ try{document.documentElement.classList.toggle('light',localStorage.getItem('palp
 <div class="week" id="dates"></div>
 <button id="opening">Rodada inaugural · 22/12/2026</button>
 <p id="hint"></p>
-<p>Jogue no seu ritmo. As rodadas anteriores ficam fora das estatísticas e da sequência diária.</p>
+<p>Jogue no seu ritmo. As rodadas anteriores e as repetições não alteram a sequência diária.</p>
 <button class="primary" id="back">Voltar</button>
 </dialog>
-<dialog id="modal"><h2></h2><section></section><button class="primary" id="close">Voltar</button></dialog>
+<dialog id="modal" aria-labelledby="modalTitle"><h2 id="modalTitle"></h2><section></section><button class="primary" id="close">Voltar</button></dialog>
+<script src="statistics.js"></script>
+<script src="vocabulary.js"></script>
+<script src="hardmode.js"></script>
+<script src="accessibility.js"></script>
+<script src="postgame.js"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -114,9 +128,11 @@ const filteredValid=new Set([...valid].filter(w=>!blockedWords.has(w)));
 const eligibleIds=bank.map((w,i)=>i).filter(i=>!blockedWords.has(norm(bank[i])));
 const rulesCutoff=20812; // 25/12/2026, midnight in Brasília.
 const legacyRules=1,newRules=2;
+const v3=PalpiteVocabulary.build(bank,valid,norm),curatedRules=PalpiteVocabulary.rules,curatedCutoff=PalpiteVocabulary.cutoff;
+function rulesForDay(d){return d<rulesCutoff?legacyRules:d<curatedCutoff?newRules:curatedRules}
 // Display nominal homographs with their nominal spelling in new games only.
 const nominalSpelling={FARAO:'faraó',SABIA:'sábia',ROLES:'rolês',POLIS:'pólis'};
-function displayWord(id,rules){const word=bank[id];return rules===newRules?(nominalSpelling[norm(word)]||word):word}
+function displayWord(id,rules){const word=bank[id];return rules===curatedRules?(v3.spelling[norm(word)]||word):rules===newRules?(nominalSpelling[norm(word)]||word):word}
 function score(answer,guess){
  const left=answer.split(''),out=Array(5).fill(1);
  for(let i=0;i<5;i++)if(guess[i]===left[i]){out[i]=3;left[i]=null}
@@ -124,17 +140,80 @@ function score(answer,guess){
  return out
 }
 const day=()=>Math.floor((Date.now()-10800000)/86400000);
-let db={wins:0,total:0};
-try{db=JSON.parse(localStorage.getItem('palpite-v1'))||db}catch{}
-function save(){try{localStorage.setItem('palpite-v1',JSON.stringify(db))}catch{}}
+let db={wins:0,total:0},storageWritable=true,lastSavedRaw=null,storageConflict=false;
+try{
+ const raw=localStorage.getItem('palpite-v1');lastSavedRaw=raw;
+ if(raw!==null){
+  const stored=JSON.parse(raw);
+  if(stored&&typeof stored==='object'&&!Array.isArray(stored))db=stored;
+  else storageWritable=false;
+ }
+}catch{storageWritable=false}
+function markStorageConflict(){storageConflict=true;$('#storageWarning').hidden=false}
+function checkStorage(){
+ if(storageConflict)return false;
+ if(!storageWritable)return true;
+ try{if(localStorage.getItem('palpite-v1')!==lastSavedRaw){markStorageConflict();return false}}catch{}
+ return true
+}
+function save(){
+ if(!storageWritable||!checkStorage())return;
+ try{const next=JSON.stringify(db);localStorage.setItem('palpite-v1',next);lastSavedRaw=next}catch{}
+}
+$('#reloadStorage').onclick=()=>location.reload();
+window.addEventListener('storage',event=>{if(event.key==='palpite-v1'&&event.newValue!==lastSavedRaw)markStorageConflict()});
+function gameDone(game){return !!(game&&Array.isArray(game.rows)&&bank[game.id]&&(game.rows.at(-1)===norm(bank[game.id])||game.rows.length===6))}
+function resultFor(game,resultMode,legacy=false,key){
+ const result={mode:resultMode,won:game.rows.at(-1)===norm(bank[game.id]),attempts:game.rows.length,id:game.id};
+ // Historical daily dates are authoritative; free games may lack a recorded date.
+ const resultDay=resultMode==='daily'?game.day:game.finished;
+ if(Number.isInteger(resultDay))result.day=resultDay;
+ if(key!==undefined)result.key=key;
+ if(legacy)result.legacy=true;
+ return result
+}
+function migratePersistence(){
+ db.historyGames??={};db.dailyArchive??={};db.replays??={};db.results??=[];
+ if(db.schemaVersion>=2)return;
+ db.legacyTotals={total:db.total||0,wins:db.wins||0,run:db.run||0,best:db.best||0,lastDaily:db.lastDaily};
+ // Existing archive records have no reliable provenance: they could be archived daily
+ // games, archive-only plays or former repeats. Keep them intact, never guess their origin.
+ for(const resultMode of ['daily','free']){
+  const game=db[resultMode];
+  if(game&&!game.source)game.source=resultMode;
+  if(gameDone(game)&&!game.resultRecorded){db.results.push(resultFor(game,resultMode,true));game.resultRecorded=true}
+ }
+ db.schemaVersion=2;
+}
+function recordResult(game,resultMode,won,key){
+ if(game.resultRecorded)return;
+ game.finished=day();game.resultRecorded=true;
+ db.results.push(resultFor(game,resultMode,false,key));
+ if(resultMode==='daily')recordDaily(game.day,won);
+ if(resultMode==='daily'||resultMode==='free'){db.total=(db.total||0)+1;if(won)db.wins=(db.wins||0)+1}
+}
 let mode='daily',input='     ',pos=0,last=-1;
 function resetDraft(){input='     ';pos=0;last=-1}
+function restoreDraft(){
+ resetDraft();const game=current(),draft=game?.draft;
+ if(gameDone(game)||!draft||typeof draft.input!=='string'||!/^[A-Z ]{5}$/.test(draft.input))return;
+ input=draft.input;pos=Number.isInteger(draft.pos)&&draft.pos>=0&&draft.pos<=5?draft.pos:0;
+ last=Number.isInteger(draft.last)&&draft.last>=-1&&draft.last<=4?draft.last:-1
+}
+function saveDraft(){
+ const game=current();if(!game)return;
+ if(gameDone(game))delete game.draft;
+ else game.draft={input,pos,last};
+ save()
+}
 function selectCell(i){
  pos=i;last=-1;
  document.querySelectorAll('#board button').forEach((cell,j)=>{
   cell.className=i===j?'cursor':'active';
   cell.setAttribute('aria-pressed',String(i===j))
- })
+ });
+ const selected=document.querySelectorAll('#board button')[i];if(selected&&document.activeElement?.closest('#board'))selected.focus({preventScroll:true});
+ saveDraft()
 }
 function put(value){input=input.slice(0,pos)+value+input.slice(pos+1)}
 function shuffledId(source,cycle,position){
@@ -156,12 +235,23 @@ function legacyDailyId(d){
 const publishedIds=new Set([204]);
 for(let d=20809;d<rulesCutoff;d++)publishedIds.add(legacyDailyId(d));
 const firstFilteredCycle=eligibleIds.filter(id=>!publishedIds.has(id));
-function dailyId(d=day()){
+function v2DailyId(d){
  if(d<rulesCutoff)return legacyDailyId(d);
  const offset=d-rulesCutoff;
  if(offset<firstFilteredCycle.length)return shuffledId(firstFilteredCycle,0,offset);
  const n=eligibleIds.length,nextOffset=offset-firstFilteredCycle.length;
  return shuffledId(eligibleIds,1+Math.floor(nextOffset/n),nextOffset)
+}
+// Freeze v1/v2 chronology. Subsequent sets also need a dated, immutable version.
+const publishedV3=new Set([204]);
+for(let d=20809;d<curatedCutoff;d++)publishedV3.add(v2DailyId(d));
+const firstCuratedCycle=v3.answers.filter(id=>!publishedV3.has(id));
+function dailyId(d=day()){
+ if(d<curatedCutoff)return v2DailyId(d);
+ const offset=d-curatedCutoff;
+ if(offset<firstCuratedCycle.length)return shuffledId(firstCuratedCycle,0,offset);
+ const n=v3.answers.length,nextOffset=offset-firstCuratedCycle.length;
+ return shuffledId(v3.answers,1+Math.floor(nextOffset/n),nextOffset)
 }
 function streak(d=day()){return [d,d-1].includes(db.lastDaily)?db.run||0:0}
 function recordDaily(d,won){
@@ -171,20 +261,40 @@ function recordDaily(d,won){
  db.best=Math.max(db.best||0,db.run);
  db.lastDaily=d
 }
-if(db.daily&&db.daily.rows.at(-1)===norm(bank[db.daily.id]))recordDaily(db.daily.day,true);
+if(gameDone(db.daily)&&db.daily.rows.at(-1)===norm(bank[db.daily.id]))recordDaily(db.daily.day,true);
+migratePersistence();
 const firstDay=20809, ms=86400000;
-db.historyGames??={};
-let chosenKey,monthStart;
-function current(){return mode==='archive'?db.historyGames[chosenKey]:db[mode]}
+let chosenKey,monthStart,archiveSlot=-1;
+// During a rollover collision, keep the original archive record untouched and
+// display the known daily record as the primary one. Both are playable.
+function pastOriginal(key){return db.dailyArchive[key]||db.historyGames[key]}
+function latestReplay(key){const entries=db.replays[key]||[];return entries.length?entries.length-1:-1}
+function current(){
+ if(mode!=='archive')return db[mode];
+ if(archiveSlot===-2)return db.historyGames[chosenKey];
+ return archiveSlot<0?pastOriginal(chosenKey):db.replays[chosenKey][archiveSlot]
+}
 function stamp(d){return new Date(d*ms).toISOString().slice(0,10).split('-').reverse().join('/')}
 function firstMonth(d){const date=new Date(d*ms);return Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1)/ms}
 function shiftMonth(n){const date=new Date(monthStart*ms);return Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+n,1)/ms}
-function playPast(key,replay=false){
+function playPast(key,replay=false,slot=null){
+ if(!checkStorage())return;
  if(key!=='opening'&&(!Number.isInteger(key)||key<firstDay||key>=day()))return;
+ const selected=mode==='archive'&&chosenKey===key?current():null;
  chosenKey=key;
  const opening=key==='opening';
- if(replay||!db.historyGames[key])db.historyGames[key]={day:opening?firstDay:key,id:opening?204:dailyId(key),rows:[],rules:opening||key<rulesCutoff?legacyRules:newRules};
- $('#calendar').close();start('archive')
+ if(!pastOriginal(key))db.historyGames[key]={day:opening?firstDay:key,id:opening?204:dailyId(key),rows:[],rules:opening?legacyRules:rulesForDay(key),source:'archive'};
+ if(replay){
+  // Always use the saved answer/rules, even when this was a legacy round.
+  const original=selected||pastOriginal(key),entries=db.replays[key]??=[];
+  entries.push({day:original.day,id:original.id,rows:[],rules:original.rules,source:'replay'});
+  archiveSlot=entries.length-1
+ }else if(slot!==null)archiveSlot=slot;
+ else {
+  const latest=latestReplay(key);
+  archiveSlot=latest>=0&&!gameDone(db.replays[key][latest])?latest:-1
+ }
+ if($('#calendar').open)$('#calendar').close();start('archive')
 }
 function showMonth(){
  const date=new Date(monthStart*ms),end=shiftMonth(1);
@@ -194,7 +304,7 @@ function showMonth(){
  const grid=$('#dates');
  grid.innerHTML='DSTQQSS'.split('').map(c=>'<span>'+c+'</span>').join('');
  for(let d=monthStart;d<end;d++){
-  const btn=document.createElement('button'),past=db.historyGames[d];
+  const btn=document.createElement('button'),past=pastOriginal(d);
   if(d===monthStart)btn.style.gridColumnStart=date.getUTCDay()+1;
   btn.textContent=d-monthStart+1;
   btn.disabled=d<firstDay||d>=day();
@@ -215,50 +325,70 @@ $('#opening').onclick=()=>playPast('opening');
 $('#back').onclick=()=>$('#calendar').close();
 $('#prev').onclick=()=>{monthStart=shiftMonth(-1);showMonth()};
 $('#next').onclick=()=>{monthStart=shiftMonth(1);showMonth()};
+$('#archiveGame').onchange=e=>playPast(chosenKey,false,Number(e.target.value));
 // Keep the last saved daily game when rolling into a new day; never replace an existing archive entry.
 function archivePreviousDaily(today){
  const previous=db.daily;
- if(previous&&previous.day<today&&previous.rows.length&&!db.historyGames[previous.day]){
-  db.historyGames[previous.day]={...previous,rows:[...previous.rows]}
-  return true
- }
- return false
+ if(!previous||previous.day>=today)return false;
+ const key=previous.day;
+ if(db.dailyArchive[key]||db.historyGames[key]?.source==='daily')return false;
+ const snapshot={...previous,rows:[...previous.rows],source:'daily'};
+ if(db.historyGames[key])db.dailyArchive[key]=snapshot;
+ else db.historyGames[key]=snapshot;
+ return true
 }
 function start(m,reset=false){
+ if(!checkStorage())return;
  mode=m;resetDraft();
  if(m==='daily'){
   const today=day();
   archivePreviousDaily(today);
   // No reset of a saved current-day game, even if an old tab used a legacy answer.
   if(db.daily?.day!==today||!Number.isInteger(db.daily.id)||!bank[db.daily.id]){
-   db.daily={day:today,id:dailyId(today),rows:[],rules:today<rulesCutoff?legacyRules:newRules}
+   db.daily={day:today,id:dailyId(today),rows:[],rules:rulesForDay(today),source:'daily'}
   }
  }
  if(m==='free'&&(reset||!db.free)){
-  const available=eligibleIds.filter(id=>id!==db.free?.id);
-  const pool=available.length?available:eligibleIds;
+  const rules=day()<curatedCutoff?newRules:curatedRules,base=rules===curatedRules?v3.answers:eligibleIds;
+  const available=base.filter(id=>id!==db.free?.id);
+  const pool=available.length?available:base;
   const id=pool[Math.floor(Math.random()*pool.length)];
-  db.free={id,rows:[],rules:newRules}
+  db.free={id,rows:[],rules,source:'free'}
  }
- save();render()
+ restoreDraft();save();render()
 }
 function render(flip=false){
  const {rows,id}=current(),answer=norm(bank[id]),won=rows.at(-1)===answer,done=won||rows.length===6;
  $('#archive').setAttribute('aria-pressed',mode==='archive');
  $('#chosen').hidden=mode!=='archive';
- if(mode==='archive')$('#chosen').textContent=(chosenKey==='opening'?'Inaugural':'Rodada')+' · '+stamp(current().day)+' ▾';
+ const archive=mode==='archive';
+ $('#archiveOptions').hidden=true;
+ if(archive){
+  $('#chosen').textContent=(chosenKey==='opening'?'Inaugural':'Rodada')+' · '+stamp(current().day)+(archiveSlot>=0?' · Repetição '+(archiveSlot+1):'')+' ▾';
+  const entries=db.replays[chosenKey]||[],other=!!(db.dailyArchive[chosenKey]&&db.historyGames[chosenKey]);
+  $('#archiveOptions').hidden=!entries.length&&!other;
+  const selector=$('#archiveGame');selector.replaceChildren();
+  const option=(slot,label)=>{const item=document.createElement('option');item.value=slot;item.textContent=label;selector.append(item)};
+  option(-1,'Partida original');
+  if(other)option(-2,'Outro registro salvo');
+  entries.forEach((game,i)=>option(i,'Repetição '+(i+1)+(gameDone(game)?'':' · em andamento')));
+  selector.value=String(archiveSlot);
+ }
  $('#daily').setAttribute('aria-pressed',mode==='daily');
  $('#free').setAttribute('aria-pressed',mode==='free');
+ const boardFocused=!!document.activeElement?.closest('#board button');
  $('#board').replaceChildren();
+ PalpiteAccessibility.sync(current(),done,()=>save());
  $('#run').textContent='Sequência diária · '+streak();
- const share=$('#share');
+ const share=$('#share');let shareText='';
  share.hidden=!done;
  if(done){
  const date=new Date((current().day??current().finished??day())*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
  const grid=rows.map(g=>score(answer,g).map(n=>['','⬛','🟨','🟩'][n]).join('')).join('\n');
- const msg='Palpite · '+(mode==='daily'?'Diário':mode==='archive'?(chosenKey==='opening'?'Inaugural':'Arquivo'):'Livre')+' · '+date+' · '+(won?rows.length:'X')+'/6\n'+grid+'\nhttps://cedrikmarcos.github.io/palpite/';
- share.href='https://wa.me/?text='+encodeURIComponent(msg)
+ shareText='Palpite · '+(mode==='daily'?'Diário':mode==='archive'?(archiveSlot>=0?'Repetição':chosenKey==='opening'?'Inaugural':'Arquivo'):'Livre')+' · '+date+' · '+(won?rows.length:'X')+'/6\n'+grid+'\nhttps://cedrikmarcos.github.io/palpite/';
+ share.href='https://wa.me/?text='+encodeURIComponent(shareText)
  }else share.removeAttribute('href');
+ PalpitePostgame.render({done,word:done?displayWord(id,current().rules):'',shareText});
  const colors={};
  for(let r=0;r<6;r++){
  const line=rows[r]??(r===rows.length?input:''),marks=rows[r]?score(answer,line):null;
@@ -269,27 +399,29 @@ function render(flip=false){
  if(marks){
  colors[c]=Math.max(colors[c]||0,marks[i]);
  tile.className='c'+marks[i];
- tile.setAttribute('aria-label',c+' '+['','ausente ou excedente','fora de posição','correta'][marks[i]]);
+ tile.setAttribute('role','img');
+ tile.setAttribute('aria-label','Tentativa '+(r+1)+', casa '+(i+1)+': '+c+' '+['','ausente ou excedente','fora de posição','correta'][marks[i]]);
  if(flip&&r===rows.length-1){tile.classList.add('flip');tile.style.animationDelay=i*65+'ms'}
  }else if(editable){
  tile.className=i===pos?'cursor':'active';
  tile.setAttribute('aria-label','Casa '+(i+1)+' de 5, '+(c||'vazia'));
  tile.setAttribute('aria-pressed',String(i===pos));
  tile.onclick=()=>selectCell(i)
- }
+ }else tile.setAttribute('aria-hidden','true');
  $('#board').append(tile)
  }}
- for(const key of document.querySelectorAll('#keys button'))if(key.textContent.length===1)key.className='c'+(colors[key.textContent]||0);
+ for(const key of document.querySelectorAll('#keys button'))if(key.textContent.length===1){const mark=colors[key.textContent]||0;key.className='c'+mark;PalpiteAccessibility.labelKey(key,mark)}
+ if(boardFocused&&!done)document.querySelectorAll('#board button')[Math.min(pos,4)]?.focus({preventScroll:true});
  $('#msg').textContent=done?((won?'Acertou em '+rows.length+'/6! ':'A palavra era ')+displayWord(id,current().rules).toUpperCase()):'Tentativa '+(rows.length+1)+' de 6 · '+(pos===5?'Pressione Enter':'Escolha uma casa ou digite');
  $('#keys').hidden=done;$('#again').hidden=!done;
  $('#again').textContent=mode==='daily'?'Jogar no modo livre':mode==='archive'?'Jogar esta rodada de novo':'Nova palavra'
 }
 function press(k){
+ if(!checkStorage())return;
  if($('#calendar').open||$('#modal').open)return;
  if(mode==='daily'&&db.daily.day!==day())return start('daily');
  if($('#keys').hidden)return;
  if(k==='ArrowLeft'||k==='ArrowRight'){
-  if(document.activeElement?.closest('#board'))document.activeElement.blur();
   selectCell(pos===5?(k==='ArrowLeft'?4:0):(pos+(k==='ArrowLeft'?4:1))%5);return
  }
  if(k==='Backspace'||k==='Delete'){
@@ -307,12 +439,13 @@ function press(k){
  if(input.includes(' '))return $('#msg').textContent='Complete as cinco letras.';
  if(rows.includes(input))return $('#msg').textContent='Você já tentou essa palavra.';
  // Saved games without the rules marker predate this update. They retain their original dictionary.
- const dictionary=current().rules===newRules?filteredValid:valid;
+ const dictionary=current().rules===curatedRules?v3.guesses:current().rules===newRules?filteredValid:valid;
  if(!dictionary.has(input))return $('#msg').textContent='Palavra fora do dicionário. Tente outra.';
+ if(current().hard){const error=PalpiteHard.validate(norm(bank[id]),rows,input,score);if(error)return $('#msg').textContent=error}
  rows.push(input);
  const won=input===norm(bank[id]);
- if(won||rows.length===6){current().finished=day();if(mode==="daily")recordDaily(db.daily.day,won);if(mode!=='archive'){db.total++;if(won)db.wins++}}
- resetDraft();save();return render(true)
+ if(won||rows.length===6)recordResult(current(),mode==='archive'?(archiveSlot>=0?'replay':'archive'):mode,won,mode==='archive'?chosenKey:undefined);
+ resetDraft();saveDraft();return render(true)
  }else if(k.length===1&&/^[A-Z]$/.test(norm(k))&&pos<5){
   put(norm(k));last=pos;
   pos=input.indexOf(' ',last+1);
@@ -320,7 +453,7 @@ function press(k){
   if(pos<0)pos=5
  }
  else return;
- render()
+ saveDraft();render()
 }
 for(const line of ['QWERTYUIOP','ASDFGHJKL','<ZXCVBNM>']){
  const row=document.createElement('div');
@@ -334,8 +467,8 @@ for(const line of ['QWERTYUIOP','ASDFGHJKL','<ZXCVBNM>']){
  $('#keys').append(row)
 }
 document.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey||$('#calendar').open||$('#modal').open)return;
- if(e.key==='Enter'&&e.target.matches('button:focus-visible')&&!e.target.closest('#keys')&&(!input.trim()||e.target.closest('#board')))return;
+ if(e.ctrlKey||e.metaKey||e.altKey||$('#calendar').open||$('#modal').open||e.target.matches('select,input,textarea'))return;
+ if(e.key==='Enter'&&e.target.matches('button:focus-visible')&&!(e.target.closest('#board')&&!input.includes(' ')))return;
  if($('#keys').hidden)return;
  if(['Enter','Backspace','Delete','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
  press(e.key)
@@ -343,13 +476,15 @@ document.addEventListener('keydown',e=>{
 $('#daily').onclick=()=>start('daily');
 $('#free').onclick=()=>start('free');
 $('#again').onclick=()=>mode==='archive'?playPast(chosenKey,true):start('free',mode==='free');
-function popup(title,body){$('h2').textContent=title;$('section').innerHTML=body;$('#modal').showModal()}
+function popup(title,body){$('#modalTitle').textContent=title;$('#modal > section').innerHTML=body;$('#modal').showModal()}
 $('#close').onclick=()=>$('#modal').close();
-$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O desafio diário muda à meia-noite de Brasília. Em Anteriores, escolha uma data para jogar ou retomar um desafio passado.</p>');
-$('#stats').onclick=()=>popup('Seu desempenho','<p>Partidas concluídas · '+db.total+'<br>Vitórias · '+db.wins+'<br>Aproveitamento · '+(db.total?Math.round(100*db.wins/db.total):0)+'%</p><p>Sequência diária · '+streak()+'<br>Recorde diário · '+(db.best||0)+'</p><p>Somente vitórias em dias consecutivos contam para a sequência. Os modos Do dia e Livre contam para o total. Os dados ficam neste navegador.</p>');
+$('#help').onclick=()=>popup('Como jogar','<p>Descubra a palavra em até seis tentativas. Toque ou clique em uma casa da linha atual para inserir ou trocar uma letra. Use também as setas ← e →. Complete as cinco casas e pressione Enter.</p><p><i class="c3">L</i> Letra na posição certa.</p><p><i class="c2">U</i> Letra em outra posição.</p><p><i class="c1">Z</i> Letra ausente ou repetida em excesso.</p><p>Acentos e cedilha são opcionais. Só valem palavras do dicionário do jogo. Palpites inválidos não gastam tentativas. O modo difícil, opcional e fixo após o primeiro palpite, exige respeitar as pistas positivas de todas as tentativas. O desafio diário muda à meia-noite de Brasília. Em Anteriores, escolha uma data para jogar ou retomar um desafio passado.</p>');
+$('#stats').onclick=()=>popup('Seu desempenho',PalpiteStats.render(db,day(),streak()));
+PalpiteAccessibility.init();
 start('daily');
 let calendarDay=day();
 function tick(){
+ if(!checkStorage())return;
  const d=day();
  if(d!==calendarDay){calendarDay=d;if(archivePreviousDaily(d))save();if($('#calendar').open)showMonth()}
  if(mode==='daily'&&db.daily.day!==d)start('daily');
@@ -363,3 +498,4 @@ document.addEventListener('visibilitychange',tick);
 window.addEventListener('pageshow',tick);
 </script>
 </html>
+

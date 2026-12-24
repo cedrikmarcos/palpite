@@ -1,0 +1,42 @@
+/* Complemento visual à identidade existente, carregado depois do CSS principal. */
+#roundOptions{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+#roundOptions button{font-size:12px;padding:7px 9px;min-height:34px}
+#roundOptions button:disabled{cursor:default;opacity:.82}
+#marksLegend{margin:0;text-align:center;color:var(--secondary);font-size:11px;line-height:1.4}
+#board .c1,#board .c2,#board .c3,#keys .c1,#keys .c2,#keys .c3{position:relative}
+#board .c1::after,#board .c2::after,#board .c3::after,#keys .c1::after,#keys .c2::after,#keys .c3::after{
+  position:absolute;inset:auto 3px 1px auto;line-height:1;font-size:clamp(9px,2.6vw,12px);font-weight:900
+}
+#board .c1::after,#keys .c1::after{content:'×'}
+#board .c2::after,#keys .c2::after{content:'↔'}
+#board .c3::after,#keys .c3::after{content:'✓'}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:3px solid var(--focus);outline-offset:2px
+}
+#board button:focus-visible{outline-offset:0}
+:root.high-contrast{
+  --page:#000;--ink:#fff;--rule:#ccc;--key:#111;--muted:#fff;
+  --tile:#080808;--edge:#aaa;--active:#fff;--focus:#ffdb00;
+  --absent:#383838;--hint:#fff;--panel:#080808;--border:#fff;
+  --secondary:#fff;--weekday:#fff;--accent:#80ffdb
+}
+:root.light.high-contrast{
+  --page:#fff;--ink:#000;--rule:#555;--key:#eef0f3;--muted:#000;
+  --tile:#fff;--edge:#555;--active:#000;--focus:#0046b0;
+  --absent:#353535;--hint:#000;--panel:#fff;--border:#000;
+  --secondary:#000;--weekday:#000;--accent:#00524b
+}
+.high-contrast .c1,.high-contrast #keys button.c1{background:#383838;color:#fff;border-color:#fff}
+.high-contrast .c2{background:#ffd43b;color:#000;border-color:#000}
+.high-contrast .c3{background:#0072b2;color:#fff;border-color:#fff}
+.high-contrast #board .c2,.high-contrast #board .c3,.high-contrast #board .c1{border-width:2px}
+.high-contrast [aria-pressed=true],.high-contrast .primary{background:#005e54;color:#fff}
+.high-contrast button:disabled{opacity:1;border:1px dashed var(--edge)}
+.high-contrast button:hover{filter:none}
+@media (forced-colors:active){
+  #board .c1,#board .c2,#board .c3,#keys .c1,#keys .c2,#keys .c3{border:1px solid CanvasText}
+}
+@media(max-width:360px){
+  #roundOptions button{font-size:11px;padding:6px 7px}
+  #keys .c1::after,#keys .c2::after,#keys .c3::after{inset:auto 1px 1px auto;font-size:8px}
+}
